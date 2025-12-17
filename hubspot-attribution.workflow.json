@@ -1,0 +1,97 @@
+{
+  "name": "HubSpot Attribution Summary Agent",
+  "nodes": [
+    {
+      "id": "ManualTrigger1",
+      "name": "Manual Trigger",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        260,
+        300
+      ]
+    },
+    {
+      "id": "HubSpotContacts1",
+      "name": "HubSpot - Get Contacts",
+      "type": "n8n-nodes-base.hubspot",
+      "typeVersion": 2,
+      "position": [
+        540,
+        300
+      ],
+      "credentials": {
+        "hubspotApi": {
+          "id": "",
+          "name": ""
+        }
+      },
+      "parameters": {
+        "resource": "contact",
+        "operation": "getAll",
+        "returnAll": true,
+        "additionalFields": {
+          "properties": [
+            "email",
+            "firstname",
+            "lastname",
+            "hs_analytics_source",
+            "hs_analytics_source_data_1",
+            "hs_analytics_source_data_2",
+            "utm_source",
+            "utm_medium",
+            "utm_campaign",
+            "first_page_seen"
+          ],
+          "propertyMode": "valueOnly"
+        }
+      }
+    },
+    {
+      "id": "CodeAttributionSummary1",
+      "name": "Attribution Summary",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        840,
+        300
+      ],
+      "parameters": {
+        "language": "javascript",
+        "jsCode": "function getProp(props, key) {\n  if (!props) return \"\";\n  const raw = props[key];\n  if (raw == null) return \"\";\n  if (typeof raw === \"object\" && raw !== null && \"value\" in raw) {\n    return raw.value ?? \"\";\n  }\n  return raw;\n}\n\nfunction classifyAttribution(props) {\n  const email = getProp(props, \"email\") || \"\";\n\n  const originalSourceRaw = getProp(props, \"hs_analytics_source\") || \"\";\n  const d1Raw = getProp(props, \"hs_analytics_source_data_1\") || \"\";\n  const d2Raw = getProp(props, \"hs_analytics_source_data_2\") || \"\";\n  const utmSourceRaw = getProp(props, \"utm_source\") || \"\";\n  const utmCampaignRaw = getProp(props, \"utm_campaign\") || \"\";\n  const firstPageRaw = getProp(props, \"first_page_seen\") || \"\";\n\n  const originalSource = originalSourceRaw.toLowerCase();\n  const d1 = d1Raw.toLowerCase();\n  const d2 = d2Raw.toLowerCase();\n  const utmSource = utmSourceRaw.toLowerCase();\n  const utmCampaign = utmCampaignRaw.toLowerCase();\n  const firstPage = firstPageRaw.toLowerCase();\n\n  let channel = \"Other\";\n\n  if (utmSource.includes(\"youtube\") || d1.includes(\"youtube\") || firstPage.includes(\"youtube\")) {\n    channel = \"YouTube\";\n  } else if (utmSource.includes(\"facebook\") || d1.includes(\"facebook\") || utmSource.includes(\"meta\")) {\n    channel = \"Facebook Ads\";\n  } else if (utmSource.includes(\"linkedin\") || d1.includes(\"linkedin\")) {\n    channel = \"LinkedIn\";\n  } else if (\n    originalSource.includes(\"paid search\") ||\n    utmSource.includes(\"google\") ||\n    d1.includes(\"google ads\")\n  ) {\n    channel = \"Google Ads\";\n  } else if (originalSource.includes(\"email\")) {\n    channel = \"Email Marketing\";\n  } else if (originalSource.includes(\"organic social\")) {\n    channel = \"Organic Social\";\n  } else if (originalSource.includes(\"organic search\")) {\n    channel = \"Organic Search\";\n  } else if (originalSource.includes(\"referrals\")) {\n    channel = \"Referral\";\n  } else if (originalSource) {\n    channel = originalSourceRaw\n      .split(\"_\")\n      .map(part => part.charAt(0).toUpperCase() + part.slice(1))\n      .join(\" \");\n  }\n\n  let asset = null;\n\n  if (utmCampaignRaw) {\n    asset = utmCampaignRaw;\n  } else if (d2Raw) {\n    asset = d2Raw;\n  } else if (d1Raw) {\n    asset = d1Raw;\n  } else if (firstPageRaw) {\n    asset = firstPageRaw;\n  }\n\n  const label = asset ? `${channel} (${asset})` : channel;\n\n  return {\n    label,\n    email,\n  };\n}\n\nconst inputItems = $input.all();\nconst summary = {};\n\nfor (const item of inputItems) {\n  const props = item.json.properties || item.json || {};\n  const { label, email } = classifyAttribution(props);\n\n  if (!summary[label]) {\n    summary[label] = {\n      count: 0,\n      sampleEmails: [],\n    };\n  }\n\n  summary[label].count += 1;\n\n  if (email && summary[label].sampleEmails.length < 25) {\n    summary[label].sampleEmails.push(email);\n  }\n}\n\nreturn Object.entries(summary).map(([label, data]) => ({\n  json: {\n    sourceLabel: label,\n    leadCount: data.count,\n    sampleEmails: data.sampleEmails,\n  },\n}));"
+      }
+    }
+  ],
+  "connections": {
+    "Manual Trigger": {
+      "main": [
+        [
+          {
+            "node": "HubSpot - Get Contacts",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HubSpot - Get Contacts": {
+      "main": [
+        [
+          {
+            "node": "Attribution Summary",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "hubspot-attribution-summary-agent-v1",
+  "meta": {
+    "templateCredsSetupCompleted": true
+  },
+  "id": "HubSpotAttributionSummaryAgent"
+}
